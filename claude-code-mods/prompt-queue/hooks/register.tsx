@@ -28,8 +28,10 @@ export const register: Register = (on, options) => {
   const showModeInFooter = options.showModeInFooter !== false
   // The prompt box's text as last seen, to tell an Up in an empty box apart.
   let draft = ''
-  // The item the editor's focus ring is on.
-  let focusedId: string | null = null
+  // The row the editor's focus ring is on. Rows are keyed by position, since
+  // the ring stays on a position when its item moves; a move or a delete
+  // moves the ring after the item.
+  let focusedIndex = 0
   // A prompt the mod took: Claude Code puts a stopped prompt back in the box,
   // so the next time the box holds exactly this text it is cleared.
   let taken: string | null = null
@@ -260,14 +262,46 @@ export const register: Register = (on, options) => {
     const isPaused = await read($, pausedAtom)
     const mode = await currentMode($, defaultMode)
     const width = Math.max(20, e.props.bodyColumns - 8)
-    const focused = (): QueueItem | undefined => items.find(item => item.id === focusedId) ?? items[0]
+    const selected = (): QueueItem | undefined => items[Math.min(focusedIndex, items.length - 1)]
+    const select = async (index: number): Promise<void> => {
+      focusedIndex = index
+      await refocus($, `row-${index}`)
+    }
+    const moveSelected = async (by: number): Promise<void> => {
+      const item = selected()
+      const to = Math.min(focusedIndex, items.length - 1) + by
+      if (item === undefined || to < 0 || to >= items.length) {
+        return
+      }
+      await update($, itemsAtom, list => move(list, item.id, by))
+      await select(to)
+    }
+    const deleteSelected = async (): Promise<void> => {
+      const item = selected()
+      if (item === undefined) {
+        return
+      }
+      await update($, itemsAtom, list => list.filter(one => one.id !== item.id))
+      if (items.length === 1) {
+        await closeEditor($)
+
+        return
+      }
+      await select(Math.min(focusedIndex, items.length - 2))
+    }
+    const toggleSelected = async (): Promise<void> => {
+      const item = selected()
+      if (item !== undefined) {
+        await update($, itemsAtom, list => toggle(list, item.id))
+      }
+    }
 
     return (
       <Box flexDirection="column">
         {items.length === 0 && <Text dimColor>The queue is empty. Esc to close.</Text>}
         {items.map((item, index) => (
             <Button
-              key={`row-${item.id}`}
+              key={`row-${index}`}
               plain
               autoFocus={index === 0 ? true : undefined}
               dimColor={!item.isEnabled}
@@ -279,13 +313,13 @@ export const register: Register = (on, options) => {
         <Text> </Text>
         <Box>
           <Text dimColor>↑↓ select · enter edit in prompt · </Text>
-          <Button key="key-toggle" plain dimColor hotkey="t" label="on/off" onPress={() => withFocused($, focused(), item => update($, itemsAtom, list => toggle(list, item.id)))} />
+          <Button key="key-toggle" plain dimColor hotkey="t" label="on/off" onPress={toggleSelected} />
           <Text dimColor> · </Text>
-          <Button key="key-delete" plain dimColor hotkey="x" label="delete" onPress={() => withFocused($, focused(), item => removeItem($, items, item))} />
+          <Button key="key-delete" plain dimColor hotkey="x" label="delete" onPress={deleteSelected} />
           <Text dimColor> · </Text>
-          <Button key="key-up" plain dimColor hotkey="k" label="move up" onPress={() => withFocused($, focused(), item => update($, itemsAtom, list => move(list, item.id, -1)))} />
+          <Button key="key-up" plain dimColor hotkey="k" label="move up" onPress={() => moveSelected(-1)} />
           <Text dimColor> · </Text>
-          <Button key="key-down" plain dimColor hotkey="j" label="move down" onPress={() => withFocused($, focused(), item => update($, itemsAtom, list => move(list, item.id, 1)))} />
+          <Button key="key-down" plain dimColor hotkey="j" label="move down" onPress={() => moveSelected(1)} />
         </Box>
         <Box>
           <Button key="key-mode" plain dimColor hotkey="m" label={`mode: ${mode}`} onPress={() => update($, modeAtom, () => nextMode(mode))} />
@@ -316,7 +350,7 @@ export const register: Register = (on, options) => {
       return { deny: 'the queue editor keeps the focus on its items' }
     }
     if (e.element.startsWith('row-')) {
-      focusedId = e.element.slice('row-'.length)
+      focusedIndex = Number(e.element.slice('row-'.length))
     }
 
     return next(e)
@@ -324,6 +358,7 @@ export const register: Register = (on, options) => {
 
   on('ui.close', async ($, e, next) => {
     if (e.id === PANE) {
+      focusedIndex = 0
       await update($, paneOpenAtom, () => false)
       await restoreDraft($)
     }
@@ -398,26 +433,6 @@ async function restoreDraft($: EngineInterface): Promise<void> {
   }
   await update($, stashedAtom, () => null)
   await $.prompt.fill({ text: stashed })
-}
-
-async function withFocused($: EngineInterface, item: QueueItem | undefined, act: (item: QueueItem) => Promise<unknown>): Promise<void> {
-  if (item === undefined) {
-    return
-  }
-  await act(item)
-  await refocus($, `row-${item.id}`)
-}
-
-async function removeItem($: EngineInterface, items: QueueItem[], item: QueueItem): Promise<void> {
-  const index = items.findIndex(one => one.id === item.id)
-  const neighbour = items[index + 1] ?? items[index - 1]
-  await update($, itemsAtom, list => list.filter(one => one.id !== item.id))
-  if (neighbour === undefined) {
-    await closeEditor($)
-
-    return
-  }
-  await refocus($, `row-${neighbour.id}`)
 }
 
 async function resume($: EngineInterface): Promise<void> {

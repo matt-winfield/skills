@@ -103,9 +103,11 @@ test('items can be reordered, and edited in the prompt box', async ($, on) => {
   await $.prompt.submit({ text: 'second', origin: { kind: 'composer' }, turnId: 't1', wait: false })
 
   const ui = await $.ui.mount({ ...EDITOR, surface: 'terminal' })
-  // The ring starts on the first item: j moves it below the second.
+  // The ring starts on the first item: j moves it below the second, twice
+  // stays put at the bottom, and the second item is now the first row.
   await ui.press({ key: 'key-down' })
-  await ui.press({ key: 'row-2' })
+  await ui.press({ key: 'key-down' })
+  await ui.press({ key: 'row-0' })
   await ui.unmount()
   expect(filled).toEqual(['second'])
 
@@ -215,4 +217,52 @@ test('ctrl+x q opens the editor over a draft and puts the draft back on close', 
   await editor.press({ key: 'key-delete' })
   await editor.unmount()
   expect(filled).toEqual(['', 'half-written draft'])
+})
+
+test('after /queue-mode steer, a message typed mid-turn is passed on, not queued', async ($, on) => {
+  const sent: string[] = []
+  on('prompt.submit', (_, e) => {
+    sent.push(e.text)
+
+    return { text: e.text }
+  })
+  on('command.register', (_, e) => ({ value: { command: e.name } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const set = await $.command.run({
+    command: 'queue-mode',
+    args: 'steer',
+    origin: { kind: 'composer' },
+    presentation: { isFullscreen: false, columns: 100 },
+  })
+  expect(set.text).toMatch(/steer/)
+
+  const result = await $.prompt.submit({ text: 'steer this', origin: { kind: 'composer' }, turnId: 't1', wait: false })
+  expect(result.drop).toBeUndefined()
+  expect(sent).toEqual(['steer this'])
+})
+
+test('repeated j keeps moving the same item down', async ($, on) => {
+  const sent: string[] = []
+  on('prompt.submit', (_, e) => {
+    sent.push(e.text)
+
+    return { text: e.text }
+  })
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+
+  for (const text of ['a', 'b', 'c']) {
+    await $.prompt.submit({ text, origin: { kind: 'composer' }, turnId: 't1', wait: false })
+  }
+
+  const ui = await $.ui.mount({ ...EDITOR, surface: 'terminal' })
+  // The ring starts on a. Following it, two j presses move a to the bottom
+  // (b, c, a); a ring left behind would move a, then b back (a, b, c).
+  await ui.press({ key: 'key-down' })
+  await ui.press({ key: 'key-down' })
+  await ui.unmount()
+
+  await $.turn.complete({ answer: 'ok', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  expect(sent).toEqual(['b'])
 })
