@@ -7,7 +7,7 @@ test('a missing or empty file gets the bindings in a new file', async () => {
   expect(merged.kind).toBe('merged')
   if (merged.kind === 'merged') {
     expect(hasQueueBindings(merged.text)).toBe(true)
-    expect(merged.added.length).toBe(3)
+    expect(merged.added.length).toBe(5)
   }
 })
 
@@ -50,6 +50,8 @@ test('the 0.2.0 move bindings, whose default j and k keys moved items, are repla
     expect(JSON.parse(merged.text).bindings[1].bindings).toEqual({
       'shift+j': 'permission:toggleDebug',
       'shift+k': 'confirm:previousField',
+      j: 'abovePrompt:next',
+      k: 'abovePrompt:previous',
     })
     expect(hasQueueBindings(merged.text)).toBe(true)
   }

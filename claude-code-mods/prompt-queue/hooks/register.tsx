@@ -343,13 +343,20 @@ export const register: Register = (on, options) => {
             </Button>
         ))}
         <Text> </Text>
-        <Box>
-          <Text dimColor>↑↓ or </Text>
-          <Button key="key-next" plain dimColor hotkey="j" label="down" onPress={() => selectBy(1)} />
-          <Text dimColor> </Text>
-          <Button key="key-previous" plain dimColor hotkey="k" label="up" onPress={() => selectBy(-1)} />
-          <Text dimColor> select · enter edit in prompt</Text>
-        </Box>
+        {hasKeys ? (
+          // j and k are keybindings to the pane's own next and previous: a j
+          // hotkey would catch shift+j first (hotkeys are lowercased and run
+          // before keybindings), and shift+j would never reach its binding.
+          <Text dimColor>↑↓ or j k select · enter edit in prompt</Text>
+        ) : (
+          <Box>
+            <Text dimColor>↑↓ or </Text>
+            <Button key="key-next" plain dimColor hotkey="j" label="down" onPress={() => selectBy(1)} />
+            <Text dimColor> </Text>
+            <Button key="key-previous" plain dimColor hotkey="k" label="up" onPress={() => selectBy(-1)} />
+            <Text dimColor> select · enter edit in prompt</Text>
+          </Box>
+        )}
         <Box>
           <Button key="key-toggle" plain dimColor hotkey="t" label="on/off" onPress={toggleSelected} />
           <Text dimColor> · </Text>

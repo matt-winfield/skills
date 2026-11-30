@@ -53,12 +53,20 @@ Why the file: Claude Code reads keybindings only from that file, and a mod has n
   "$schema": "https://www.schemastore.org/claude-code-keybindings.json",
   "bindings": [
     { "context": "Chat", "bindings": { "ctrl+x q": "diff:back" } },
-    { "context": "Pane", "bindings": { "shift+j": "permission:toggleDebug", "shift+k": "confirm:previousField" } }
+    {
+      "context": "Pane",
+      "bindings": {
+        "j": "abovePrompt:next",
+        "k": "abovePrompt:previous",
+        "shift+j": "permission:toggleDebug",
+        "shift+k": "confirm:previousField"
+      }
+    }
   ]
 }
 ```
 
-If one `shift+j` reaches both the `j` hotkey and the binding, the mod treats it as a single move.
+`j` and `k` are bound too, to the pane's own next and previous (what Tab and shift+Tab do): without the keybindings the editor gives `j` and `k` hotkeys, but a hotkey is lowercased and runs before keybindings, so it would catch `shift+j` first. Typing `j` or `k` in another mod's pane text field is unaffected.
 
 ## Settings
 

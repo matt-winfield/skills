@@ -26,7 +26,7 @@
       "name": "prompt-queue",
       "source": "./claude-code-mods/prompt-queue",
       "description": "Queue messages sent while Claude works and send them one by one when each turn finishes. Edit, reorder and disable queued items; switch between queue, steer and interrupt.",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "category": "productivity"
     }
   ]

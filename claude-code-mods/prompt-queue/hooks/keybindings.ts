@@ -15,8 +15,15 @@ const LEGACY_ACTIONS: Readonly<Record<string, string>> = {
   'shift+k': 'diff:previousFile',
 }
 
+// j and k walk a pane's buttons as Tab and shift+Tab do, handled by Claude
+// Code itself. They replace the editor's j and k hotkeys, which would catch
+// shift+j and shift+k first: hotkeys are lowercased and run before bindings.
+// Typing j or k in another pane's text field is unaffected: a text field
+// takes a printable key before any binding.
 export const QUEUE_BINDINGS: readonly Binding[] = [
   { context: 'Chat', key: 'ctrl+x q', action: OPEN_ACTION },
+  { context: 'Pane', key: 'j', action: 'abovePrompt:next' },
+  { context: 'Pane', key: 'k', action: 'abovePrompt:previous' },
   { context: 'Pane', key: 'shift+j', action: MOVE_DOWN_ACTION },
   { context: 'Pane', key: 'shift+k', action: MOVE_UP_ACTION },
 ]
