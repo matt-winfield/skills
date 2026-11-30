@@ -30,27 +30,32 @@ Open the queue editor with **↑ in an empty prompt**, **`ctrl+x q`** from anywh
 
 | Key     | In the queue editor                                                       |
 | ------- | ------------------------------------------------------------------------- |
-| `↑` `↓` | Select an item                                                            |
+| `↑` `↓` `j` `k` | Select an item                                                    |
 | `enter` | Edit the item in the prompt box. Enter there saves it back to its place.  |
 | `t`     | Turn the item on or off                                                   |
 | `x`     | Delete the item                                                           |
-| `k` `j` | Move the item up or down                                                  |
+| `shift+k` `shift+j` | Move the item up or down (needs the keybindings below)       |
 | `m`     | Cycle the send mode                                                       |
 | `s`     | Send the next item now (`r` resumes a paused queue)                       |
 | `esc`   | Close the editor                                                          |
 
 While an item is being edited in the prompt box, Enter saves it back to the queue without sending it, and clearing the prompt cancels the edit.
 
-### `ctrl+x q`
+### Keybindings: `ctrl+x q`, `shift+j`, `shift+k`
 
-Claude Code has no way for a mod to add a keybinding of its own, so the editor answers a binding for `diff:back`, an action whose only built-in handler runs inside the diff dialog. Add it to `~/.claude/keybindings.json`:
+Claude Code has no way for a mod to add a keybinding of its own, and a hotkey can't tell `shift+j` from `j`. So the mod's buttons answer bindings for diff dialog actions, whose only built-in handlers run inside the diff dialog: `diff:back` opens the queue, `diff:nextFile` and `diff:previousFile` move an item. Add them to `~/.claude/keybindings.json`:
 
 ```json
 {
   "$schema": "https://www.schemastore.org/claude-code-keybindings.json",
-  "bindings": [{ "context": "Chat", "bindings": { "ctrl+x q": "diff:back" } }]
+  "bindings": [
+    { "context": "Chat", "bindings": { "ctrl+x q": "diff:back" } },
+    { "context": "Pane", "bindings": { "shift+j": "diff:nextFile", "shift+k": "diff:previousFile" } }
+  ]
 }
 ```
+
+If one `shift+j` reaches both the `j` hotkey and the binding, the mod treats it as a single move.
 
 ## Settings
 

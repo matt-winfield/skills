@@ -10,6 +10,14 @@ const PANE = 'prompt-queue'
 // Button answers it.
 const OPEN_ACTION = 'diff:back'
 const OPEN_CHORD = 'ctrl+x q'
+// shift+j and shift+k move an item, bound in keybindings.json's Pane context
+// to the diff dialog's file actions, which nothing handles at a pane. A
+// hotkey can't tell shift apart (it is lowercased), so j and k select.
+const MOVE_DOWN_ACTION = 'diff:nextFile'
+const MOVE_UP_ACTION = 'diff:previousFile'
+// One shift+j may reach both the j hotkey and the move binding; whichever
+// arrives second within this window is folded into the move.
+const SAME_KEY_MS = 150
 const PREVIEW_LINES = 3
 
 // Prompt-queue mod: Cursor-style queued messages for Claude Code.
@@ -32,6 +40,8 @@ export const register: Register = (on, options) => {
   // the ring stays on a position when its item moves; a move or a delete
   // moves the ring after the item.
   let focusedIndex = 0
+  let lastSelect = { at: Number.NEGATIVE_INFINITY, by: 0 }
+  let lastMoveAt = Number.NEGATIVE_INFINITY
   // A prompt the mod took: Claude Code puts a stopped prompt back in the box,
   // so the next time the box holds exactly this text it is cleared.
   let taken: string | null = null
@@ -267,13 +277,35 @@ export const register: Register = (on, options) => {
       focusedIndex = index
       await refocus($, `row-${index}`)
     }
-    const moveSelected = async (by: number): Promise<void> => {
-      const item = selected()
-      const to = Math.min(focusedIndex, items.length - 1) + by
-      if (item === undefined || to < 0 || to >= items.length) {
+    // j and k: walk the rows as the arrows do.
+    const selectBy = async (by: number): Promise<void> => {
+      const now = await $.clock.now()
+      if (now - lastMoveAt < SAME_KEY_MS) {
         return
       }
-      await update($, itemsAtom, list => move(list, item.id, by))
+      const list = await read($, itemsAtom)
+      const to = Math.max(0, Math.min(list.length - 1, focusedIndex + by))
+      lastSelect = { at: now, by: to - focusedIndex }
+      await select(to)
+    }
+    // shift+j and shift+k: move the selected item, the selection with it.
+    const moveSelected = async (by: number): Promise<void> => {
+      const now = await $.clock.now()
+      lastMoveAt = now
+      if (now - lastSelect.at < SAME_KEY_MS) {
+        focusedIndex -= lastSelect.by
+        lastSelect = { at: Number.NEGATIVE_INFINITY, by: 0 }
+      }
+      const list = await read($, itemsAtom)
+      const from = Math.min(focusedIndex, list.length - 1)
+      const item = list[from]
+      const to = from + by
+      if (item === undefined || to < 0 || to >= list.length) {
+        await select(from)
+
+        return
+      }
+      await update($, itemsAtom, current => move(current, item.id, by))
       await select(to)
     }
     const deleteSelected = async (): Promise<void> => {
@@ -312,14 +344,20 @@ export const register: Register = (on, options) => {
         ))}
         <Text> </Text>
         <Box>
-          <Text dimColor>↑↓ select · enter edit in prompt · </Text>
+          <Text dimColor>↑↓ or </Text>
+          <Button key="key-next" plain dimColor hotkey="j" label="down" onPress={() => selectBy(1)} />
+          <Text dimColor> </Text>
+          <Button key="key-previous" plain dimColor hotkey="k" label="up" onPress={() => selectBy(-1)} />
+          <Text dimColor> select · enter edit in prompt</Text>
+        </Box>
+        <Box>
           <Button key="key-toggle" plain dimColor hotkey="t" label="on/off" onPress={toggleSelected} />
           <Text dimColor> · </Text>
           <Button key="key-delete" plain dimColor hotkey="x" label="delete" onPress={deleteSelected} />
           <Text dimColor> · </Text>
-          <Button key="key-up" plain dimColor hotkey="k" label="move up" onPress={() => moveSelected(-1)} />
+          <Button key="key-move-down" plain dimColor action={MOVE_DOWN_ACTION} label="shift+j move down" onPress={() => moveSelected(1)} />
           <Text dimColor> · </Text>
-          <Button key="key-down" plain dimColor hotkey="j" label="move down" onPress={() => moveSelected(1)} />
+          <Button key="key-move-up" plain dimColor action={MOVE_UP_ACTION} label="shift+k move up" onPress={() => moveSelected(-1)} />
         </Box>
         <Box>
           <Button key="key-mode" plain dimColor hotkey="m" label={`mode: ${mode}`} onPress={() => update($, modeAtom, () => nextMode(mode))} />
