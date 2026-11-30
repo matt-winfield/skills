@@ -11,6 +11,9 @@ const PANE = 'prompt-queue'
 // them, n and p move an item.
 const OPEN_CHORD = 'ctrl+x q'
 const PREVIEW_LINES = 3
+// A session id names its file, so only an id's own characters are allowed.
+const SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/
+const SAVED_KEYS: ReadonlySet<string> = new Set(['items', 'mode', 'isPaused'])
 
 // Prompt-queue mod: Cursor-style queued messages for Claude Code.
 //
@@ -36,8 +39,30 @@ export const register: Register = (on, options) => {
   // so the next time the box holds exactly this text it is cleared.
   let taken: string | null = null
 
+  // Each write of what the session's file keeps saves the file.
+  on('state.set', async ($, e, next) => {
+    const result = await next(e)
+    if (e.plugin === 'prompt-queue' && SAVED_KEYS.has(e.key)) {
+      await saveQueue($)
+    }
+
+    return result
+  })
+
+  // /resume, /clear and a fork switch the session inside a running process:
+  // session.start does not fire again, the classic SessionStart does.
+  on('classic.SessionStart', async ($, e, next) => {
+    const result = await next(e)
+    if (e.agent_id === undefined) {
+      await adoptSession($, e.session_id, e.source)
+    }
+
+    return result
+  })
+
   on('session.start', async ($, e, next) => {
     await refreshKeybindings($)
+    await adoptSession($, await $.session.id(), 'startup')
     await $.command.register({
       name: 'queue',
       description: 'Open the prompt queue editor (or press Up in an empty prompt)',
@@ -416,6 +441,95 @@ const nextIdAtom = atom({ plugin: 'prompt-queue', key: 'nextId' } as const, 1)
 const stashedAtom = atom({ plugin: 'prompt-queue', key: 'stashedDraft' } as const, null)
 const keysAtom = atom({ plugin: 'prompt-queue', key: 'hasKeybindings' } as const, false)
 
+// The session whose queue the atoms hold, and so the file they are saved to.
+// Each session keeps its own file, so sessions running at once never share
+// or overwrite a queue, and --resume brings a session's queue back.
+let queueSessionId: string | null = null
+
+type SavedQueue = { version: 1; items: QueueItem[]; mode: SendMode | null; isPaused: boolean }
+
+// Points the queue at a session: a new process or a /resume loads that
+// session's saved queue; /clear and a fork carry the current queue over.
+// Claude Code empties a plugin's session state on /clear, so the queue
+// carried over is read back from the previous session's file.
+async function adoptSession($: EngineInterface, sessionId: string, source: string): Promise<void> {
+  if (sessionId === queueSessionId || !SESSION_ID.test(sessionId)) {
+    return
+  }
+  const previous = queueSessionId
+  queueSessionId = sessionId
+  // A switch empties the plugin's session state, this answer with it.
+  await refreshKeybindings($)
+  const carries = previous !== null && (source === 'clear' || source === 'fork' || source === 'compact')
+  const saved = await loadQueue($, carries ? previous : sessionId)
+  if (saved === undefined && previous === null) {
+    // Nothing saved yet (a new session, or one from before this version):
+    // keep what the atoms hold, which a hot reload leaves in place.
+    await saveQueue($)
+
+    return
+  }
+  await update($, itemsAtom, () => saved?.items ?? [])
+  await update($, modeAtom, () => saved?.mode ?? null)
+  await update($, pausedAtom, () => saved?.isPaused ?? false)
+  await update($, nextIdAtom, () => 1 + Math.max(0, ...(saved?.items ?? []).map(item => Number(item.id) || 0)))
+  await update($, editingAtom, () => null)
+  await update($, interruptAtom, () => null)
+  await saveQueue($)
+}
+
+async function saveQueue($: EngineInterface): Promise<void> {
+  if (queueSessionId === null) {
+    return
+  }
+  try {
+    const saved: SavedQueue = {
+      version: 1,
+      items: await read($, itemsAtom),
+      mode: await read($, modeAtom),
+      isPaused: await read($, pausedAtom),
+    }
+    await $.fs.write(await queueFile($, queueSessionId), `${JSON.stringify(saved)}\n`)
+  } catch {
+    // Unwritable: the queue still works for this process.
+  }
+}
+
+async function loadQueue($: EngineInterface, sessionId: string): Promise<SavedQueue | undefined> {
+  try {
+    const path = await queueFile($, sessionId)
+    if (!(await $.fs.exists(path))) {
+      return undefined
+    }
+    const value: unknown = JSON.parse(await $.fs.read(path))
+
+    return isSavedQueue(value) ? value : undefined
+  } catch {
+    return undefined
+  }
+}
+
+async function queueFile($: EngineInterface, sessionId: string): Promise<string> {
+  return `${await configDir($)}/prompt-queue/sessions/${sessionId}.json`
+}
+
+function isSavedQueue(value: unknown): value is SavedQueue {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+  const saved = value as Partial<SavedQueue>
+
+  return (
+    saved.version === 1 &&
+    Array.isArray(saved.items) &&
+    saved.items.every(
+      item => typeof item === 'object' && item !== null && typeof item.id === 'string' && typeof item.text === 'string' && typeof item.isEnabled === 'boolean',
+    ) &&
+    (saved.mode === null || MODES.some(mode => mode === saved.mode)) &&
+    typeof saved.isPaused === 'boolean'
+  )
+}
+
 // The editor takes the keyboard only over an empty prompt, so a draft is set
 // aside while it is open and put back when it closes.
 async function openEditor($: EngineInterface): Promise<void> {
@@ -466,9 +580,11 @@ async function refreshKeybindings($: EngineInterface): Promise<void> {
 }
 
 async function keybindingsPath($: EngineInterface): Promise<string> {
-  const configDir = (await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${(await $.env.get('HOME')) ?? '~'}/.claude`
+  return `${await configDir($)}/keybindings.json`
+}
 
-  return `${configDir}/keybindings.json`
+async function configDir($: EngineInterface): Promise<string> {
+  return (await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${(await $.env.get('HOME')) ?? '~'}/.claude`
 }
 
 // Loads an item into the full-width prompt box; Enter there saves it back.

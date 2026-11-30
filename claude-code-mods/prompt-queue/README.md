@@ -60,6 +60,16 @@ Why the file: Claude Code reads keybindings only from that file, and a mod has n
 
 Why `ctrl+n`/`ctrl+p` and not `shift+j`/`shift+k`: tried in a real session, a pane hands a shifted letter to the prompt as typing, so `shift+j` can never move an item. `ctrl+n`, `ctrl+p`, `ctrl+k`, `ctrl+down`, `alt+j` and `ctrl+x` chords all reach the mod; `ctrl+j` (a newline to the terminal) and `shift+down` don't. Pressing `b` also removes the `shift+j`/`shift+k` (and `j`/`k`) bindings that versions 0.1.2 to 0.2.2 added.
 
+## Saved with the session
+
+Each session's queue, todo items, send mode and paused state are saved to `~/.claude/prompt-queue/sessions/<session id>.json` (under `$CLAUDE_CONFIG_DIR` if set) on every change, so:
+
+- **`claude --resume`, `/resume`**: the session's queue comes back with it.
+- **Sessions running at once**: each has its own file, so one never sees or overwrites another's queue.
+- **`/clear` and forks**: the queue carries over into the new session; the old session keeps its own copy.
+
+A session's file stays after its queue empties (it then holds an empty queue); delete the folder to clear them out.
+
 ## Settings
 
 In `/config`:
@@ -73,7 +83,6 @@ In `/config`:
 
 - Claude Code has no silent way for a mod to stop a submitted prompt, so queueing a message shows `Prompt dropped by a hook: Queued (#n)`. The text Claude Code puts back in the box is cleared.
 - Messages with pasted images skip the queue. Claude Code doesn't expand `@file` mentions in a prompt a mod sends, so a queued `@file` arrives as plain text.
-- The queue lasts for the session.
 - A press doesn't say which key made it, so Space can't be told apart from Enter in the editor: `t`, not Space, toggles an item.
 
 ## Install
@@ -100,6 +109,7 @@ The hooks module is [`hooks/register.tsx`](hooks/register.tsx).
 - A `turn.complete` hook on the main loop sends the first enabled item with `$.prompt.submit({ asUser: true })`, which runs once the session is idle.
 - The list is a `ui.render` hook on `AbovePrompt`. The editor is a focused `Pane` with one `Button` per item, so the arrow keys walk the items; a `ui.focus` hook keeps the ring off the shortcut row.
 - Up in an empty prompt is caught by `prompt.edit`, with a `prompt.change` fallback for a history recall. `ctrl+x q` presses a band `Button` whose `action` is `diff:back`.
+- The queue is saved by a `state.set` hook to a file named by `$.session.id()`. `session.start` loads it in a new process; a `classic.SessionStart` hook follows `/resume`, `/clear` and forks inside one (Claude Code empties a plugin's session state then, so `/clear` reads the queue back from the previous session's file).
 - [`hooks/keybindings.ts`](hooks/keybindings.ts) checks keybindings.json for the bindings (read with `$.fs`, at `$CLAUDE_CONFIG_DIR` or `~/.claude`) and merges them in when you press `b`.
 - The mode label is a `ui.render` hook on `SessionMode`.
 
