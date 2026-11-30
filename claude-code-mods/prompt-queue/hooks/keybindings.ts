@@ -1,10 +1,19 @@
 // The keybindings the queue's buttons answer. Claude Code has no keybinding a
 // plugin can own and reads only the person's keybindings.json, so each binds
-// a diff dialog action: their only built-in handlers run inside that dialog,
-// so at the prompt and in a pane a mod's Button with that `action` gets them.
+// an action that has no default key and whose only built-in handler runs in
+// its own dialog: at the prompt and in a pane, a mod's Button with that
+// `action` gets the chord. An action with default keys would not do: the
+// Button answers those too (diff:nextFile's `j` moved an item on every j).
 export const OPEN_ACTION = 'diff:back'
-export const MOVE_DOWN_ACTION = 'diff:nextFile'
-export const MOVE_UP_ACTION = 'diff:previousFile'
+export const MOVE_DOWN_ACTION = 'permission:toggleDebug'
+export const MOVE_UP_ACTION = 'confirm:previousField'
+
+// What 0.1.2 to 0.2.0 bound, replaced on merge: their default j and k keys
+// reached the move buttons.
+const LEGACY_ACTIONS: Readonly<Record<string, string>> = {
+  'shift+j': 'diff:nextFile',
+  'shift+k': 'diff:previousFile',
+}
 
 export const QUEUE_BINDINGS: readonly Binding[] = [
   { context: 'Chat', key: 'ctrl+x q', action: OPEN_ACTION },
@@ -43,11 +52,11 @@ export function mergeQueueBindings(text: string | undefined): MergeResult {
     if (current === binding.action) {
       continue
     }
-    if (current !== undefined) {
+    if (current !== undefined && current !== LEGACY_ACTIONS[binding.key]) {
       skipped.push(binding)
       continue
     }
-    contextBlock(parsed, binding.context).bindings[binding.key] = binding.action
+    setBinding(parsed, binding)
     added.push(binding)
   }
 
@@ -88,6 +97,14 @@ function boundAction(file: File, binding: Binding): string | null | undefined {
   }
 
   return found
+}
+
+// Sets the key in the last block of its context that binds it (the one that
+// wins), else in the context's first block.
+function setBinding(file: File, binding: Binding): void {
+  const blocks = file.bindings.filter(block => block.context === binding.context && binding.key in block.bindings)
+  const block = blocks.at(-1) ?? contextBlock(file, binding.context)
+  block.bindings[binding.key] = binding.action
 }
 
 function contextBlock(file: File, context: string): Block {

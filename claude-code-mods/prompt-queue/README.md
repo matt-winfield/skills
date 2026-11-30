@@ -46,14 +46,14 @@ While an item is being edited in the prompt box, Enter saves it back to the queu
 
 Everything works straight after installing, except two extras that need entries in `~/.claude/keybindings.json`: `ctrl+x q` to open the queue from anywhere (even with text in the prompt), and `shift+j`/`shift+k` to move an item. Until they are there, the editor moves items with `n`/`p` and offers **`b: add keybindings`**, which merges them into the file and leaves your other bindings alone (a key you have bound to something else is skipped and reported). Claude Code watches the file; restart if they don't work straight away.
 
-Why the file: Claude Code reads keybindings only from that file, and a mod has no keybinding of its own, while a hotkey can't tell `shift+j` from `j`. So the mod's buttons answer bindings for diff dialog actions, whose only built-in handlers run inside the diff dialog: `diff:back` opens the queue, `diff:nextFile` and `diff:previousFile` move an item. To add them by hand:
+Why the file: Claude Code reads keybindings only from that file, and a mod has no keybinding of its own, while a hotkey can't tell `shift+j` from `j`. So the mod's buttons answer bindings for actions that have no default key and whose only built-in handlers run inside their own dialogs: `diff:back` opens the queue, `permission:toggleDebug` and `confirm:previousField` move an item. (An action with default keys won't do: the button answers those too.) Pressing `b` also replaces the `diff:nextFile`/`diff:previousFile` bindings that version 0.2.0 and earlier used, whose default `j`/`k` moved items. To add them by hand:
 
 ```json
 {
   "$schema": "https://www.schemastore.org/claude-code-keybindings.json",
   "bindings": [
     { "context": "Chat", "bindings": { "ctrl+x q": "diff:back" } },
-    { "context": "Pane", "bindings": { "shift+j": "diff:nextFile", "shift+k": "diff:previousFile" } }
+    { "context": "Pane", "bindings": { "shift+j": "permission:toggleDebug", "shift+k": "confirm:previousField" } }
   ]
 }
 ```

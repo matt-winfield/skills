@@ -35,3 +35,22 @@ test('a file that already has them adds nothing', async () => {
   const again = mergeQueueBindings(first.text)
   expect(again.kind === 'merged' && again.added.length).toBe(0)
 })
+
+test('the 0.2.0 move bindings, whose default j and k keys moved items, are replaced', async () => {
+  const text = JSON.stringify({
+    bindings: [
+      { context: 'Chat', bindings: { 'ctrl+x q': 'diff:back' } },
+      { context: 'Pane', bindings: { 'shift+j': 'diff:nextFile', 'shift+k': 'diff:previousFile' } },
+    ],
+  })
+  expect(hasQueueBindings(text)).toBe(false)
+  const merged = mergeQueueBindings(text)
+  expect(merged.kind === 'merged' && merged.skipped.length).toBe(0)
+  if (merged.kind === 'merged') {
+    expect(JSON.parse(merged.text).bindings[1].bindings).toEqual({
+      'shift+j': 'permission:toggleDebug',
+      'shift+k': 'confirm:previousField',
+    })
+    expect(hasQueueBindings(merged.text)).toBe(true)
+  }
+})

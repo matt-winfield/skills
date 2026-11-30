@@ -17,7 +17,7 @@ const BAND = {
 const BOUND_FILE = JSON.stringify({
   bindings: [
     { context: 'Chat', bindings: { 'ctrl+x q': 'diff:back' } },
-    { context: 'Pane', bindings: { 'shift+j': 'diff:nextFile', 'shift+k': 'diff:previousFile' } },
+    { context: 'Pane', bindings: { 'shift+j': 'permission:toggleDebug', 'shift+k': 'confirm:previousField' } },
   ],
 })
 
@@ -342,6 +342,6 @@ test('b adds the keybindings to keybindings.json, keeping the person\'s own', as
   const file = JSON.parse(written[0]?.text ?? '{}')
   expect(file.bindings).toEqual([
     { context: 'Chat', bindings: { 'ctrl+e': 'chat:externalEditor', 'ctrl+x q': 'diff:back' } },
-    { context: 'Pane', bindings: { 'shift+j': 'diff:nextFile', 'shift+k': 'diff:previousFile' } },
+    { context: 'Pane', bindings: { 'shift+j': 'permission:toggleDebug', 'shift+k': 'confirm:previousField' } },
   ])
 })
