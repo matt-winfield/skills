@@ -105,7 +105,7 @@ claude plugin install prompt-queue@matt-winfield-skills
 
 The hooks module is [`hooks/register.tsx`](hooks/register.tsx).
 
-- A `prompt.submit` hook sees each message typed during a turn (`e.turnId` set). In queue mode it stores the message and drops it; in steer mode it passes it on; in interrupt mode it aborts the turn with `$.turn.abort`.
+- A `prompt.submit` hook sees each message typed during a turn (`e.turnId` set). In queue mode it stores the message and drops it; in steer mode it passes it on; in interrupt mode it stops the turn with `$.turn.abort` and passes the prompt on, which Claude Code then sends as the next turn.
 - A `turn.complete` hook on the main loop sends the first enabled item with `$.prompt.submit({ asUser: true })`, which runs once the session is idle.
 - The list is a `ui.render` hook on `AbovePrompt`. The editor is a focused `Pane` with one `Button` per item, so the arrow keys walk the items; a `ui.focus` hook keeps the ring off the shortcut row.
 - Up in an empty prompt is caught by `prompt.edit`, with a `prompt.change` fallback for a history recall. `ctrl+x q` presses a band `Button` whose `action` is `diff:back`.

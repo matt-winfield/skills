@@ -12,7 +12,6 @@ declare module 'claude-code' {
       isPaneOpen: boolean
       stashedDraft: string | null
       hasKeybindings: boolean
-      interruptText: string | null
       nextId: number
     }
   }

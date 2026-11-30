@@ -35,6 +35,8 @@ export const register: Register = (on, options) => {
   // the ring stays on a position when its item moves; a move or a delete
   // moves the ring after the item.
   let focusedIndex = 0
+  // The turn interrupt mode stopped, whose end does not pause the queue.
+  let stoppedTurnId: string | null = null
   // A prompt the mod took: Claude Code puts a stopped prompt back in the box,
   // so the next time the box holds exactly this text it is cleared.
   let taken: string | null = null
@@ -147,11 +149,13 @@ export const register: Register = (on, options) => {
     }
 
     if (mode === 'interrupt') {
-      await update($, interruptAtom, () => e.text)
+      // Claude Code sends a prompt whose turn was stopped while it was being
+      // submitted as the next turn itself, so the mod only stops the turn;
+      // sending it again as well delivered it twice.
+      stoppedTurnId = e.turnId
       await $.turn.abort({ turnId: e.turnId })
-      taken = e.text
 
-      return { drop: 'Interrupting, then sending this' }
+      return next(e)
     }
 
     const count = await enqueue($, e.text, true)
@@ -206,10 +210,9 @@ export const register: Register = (on, options) => {
       return result
     }
 
-    const interruptText = await read($, interruptAtom)
-    if (interruptText !== null) {
-      await update($, interruptAtom, () => null)
-      void $.prompt.submit({ text: interruptText, asUser: true })
+    if (e.turnId === stoppedTurnId) {
+      // The mod stopped it for an interrupting prompt: not a reason to pause.
+      stoppedTurnId = null
 
       return result
     }
@@ -436,7 +439,6 @@ const modeAtom = atom({ plugin: 'prompt-queue', key: 'mode' } as const, null)
 const editingAtom = atom({ plugin: 'prompt-queue', key: 'editingId' } as const, null)
 const pausedAtom = atom({ plugin: 'prompt-queue', key: 'isPaused' } as const, false)
 const paneOpenAtom = atom({ plugin: 'prompt-queue', key: 'isPaneOpen' } as const, false)
-const interruptAtom = atom({ plugin: 'prompt-queue', key: 'interruptText' } as const, null)
 const nextIdAtom = atom({ plugin: 'prompt-queue', key: 'nextId' } as const, 1)
 const stashedAtom = atom({ plugin: 'prompt-queue', key: 'stashedDraft' } as const, null)
 const keysAtom = atom({ plugin: 'prompt-queue', key: 'hasKeybindings' } as const, false)
@@ -474,7 +476,6 @@ async function adoptSession($: EngineInterface, sessionId: string, source: strin
   await update($, pausedAtom, () => saved?.isPaused ?? false)
   await update($, nextIdAtom, () => 1 + Math.max(0, ...(saved?.items ?? []).map(item => Number(item.id) || 0)))
   await update($, editingAtom, () => null)
-  await update($, interruptAtom, () => null)
   await saveQueue($)
 }
 
