@@ -6,13 +6,10 @@ import { hasQueueBindings, mergeQueueBindings, MOVE_DOWN_ACTION, MOVE_UP_ACTION,
 
 const MODES: readonly SendMode[] = ['queue', 'steer', 'interrupt']
 const PANE = 'prompt-queue'
-// `ctrl+x q` opens the queue and shift+j/k move an item, once the person has
-// added keybindings.ts's bindings (`b` in the editor offers to). Without them,
-// n and p move an item: a hotkey can't tell shift apart (it is lowercased).
+// `ctrl+x q` opens the queue and ctrl+n/ctrl+p move an item, once the person
+// has added keybindings.ts's bindings (`b` in the editor offers to). Without
+// them, n and p move an item.
 const OPEN_CHORD = 'ctrl+x q'
-// One shift+j may reach both the j hotkey and the move binding; whichever
-// arrives second within this window is folded into the move.
-const SAME_KEY_MS = 150
 const PREVIEW_LINES = 3
 
 // Prompt-queue mod: Cursor-style queued messages for Claude Code.
@@ -35,8 +32,6 @@ export const register: Register = (on, options) => {
   // the ring stays on a position when its item moves; a move or a delete
   // moves the ring after the item.
   let focusedIndex = 0
-  let lastSelect = { at: Number.NEGATIVE_INFINITY, by: 0 }
-  let lastMoveAt = Number.NEGATIVE_INFINITY
   // A prompt the mod took: Claude Code puts a stopped prompt back in the box,
   // so the next time the box holds exactly this text it is cleared.
   let taken: string | null = null
@@ -279,23 +274,12 @@ export const register: Register = (on, options) => {
     }
     // j and k: walk the rows as the arrows do.
     const selectBy = async (by: number): Promise<void> => {
-      const now = await $.clock.now()
-      if (now - lastMoveAt < SAME_KEY_MS) {
-        return
-      }
       const list = await read($, itemsAtom)
-      const to = Math.max(0, Math.min(list.length - 1, focusedIndex + by))
-      lastSelect = { at: now, by: to - focusedIndex }
-      await select(to)
+      await select(Math.max(0, Math.min(list.length - 1, focusedIndex + by)))
     }
-    // shift+j and shift+k: move the selected item, the selection with it.
+    // ctrl+n and ctrl+p (n and p without the keybindings): move the selected
+    // item, the selection with it.
     const moveSelected = async (by: number): Promise<void> => {
-      const now = await $.clock.now()
-      lastMoveAt = now
-      if (now - lastSelect.at < SAME_KEY_MS) {
-        focusedIndex -= lastSelect.by
-        lastSelect = { at: Number.NEGATIVE_INFINITY, by: 0 }
-      }
       const list = await read($, itemsAtom)
       const from = Math.min(focusedIndex, list.length - 1)
       const item = list[from]
@@ -343,20 +327,13 @@ export const register: Register = (on, options) => {
             </Button>
         ))}
         <Text> </Text>
-        {hasKeys ? (
-          // j and k are keybindings to the pane's own next and previous: a j
-          // hotkey would catch shift+j first (hotkeys are lowercased and run
-          // before keybindings), and shift+j would never reach its binding.
-          <Text dimColor>↑↓ or j k select · enter edit in prompt</Text>
-        ) : (
-          <Box>
-            <Text dimColor>↑↓ or </Text>
-            <Button key="key-next" plain dimColor hotkey="j" label="down" onPress={() => selectBy(1)} />
-            <Text dimColor> </Text>
-            <Button key="key-previous" plain dimColor hotkey="k" label="up" onPress={() => selectBy(-1)} />
-            <Text dimColor> select · enter edit in prompt</Text>
-          </Box>
-        )}
+        <Box>
+          <Text dimColor>↑↓ or </Text>
+          <Button key="key-next" plain dimColor hotkey="j" label="down" onPress={() => selectBy(1)} />
+          <Text dimColor> </Text>
+          <Button key="key-previous" plain dimColor hotkey="k" label="up" onPress={() => selectBy(-1)} />
+          <Text dimColor> select · enter edit in prompt</Text>
+        </Box>
         <Box>
           <Button key="key-toggle" plain dimColor hotkey="t" label="on/off" onPress={toggleSelected} />
           <Text dimColor> · </Text>
@@ -364,9 +341,9 @@ export const register: Register = (on, options) => {
           <Text dimColor> · </Text>
           {hasKeys ? (
             <Box>
-              <Button key="key-move-down" plain dimColor action={MOVE_DOWN_ACTION} label="shift+j move down" onPress={() => moveSelected(1)} />
+              <Button key="key-move-down" plain dimColor action={MOVE_DOWN_ACTION} label="ctrl+n move down" onPress={() => moveSelected(1)} />
               <Text dimColor> · </Text>
-              <Button key="key-move-up" plain dimColor action={MOVE_UP_ACTION} label="shift+k move up" onPress={() => moveSelected(-1)} />
+              <Button key="key-move-up" plain dimColor action={MOVE_UP_ACTION} label="ctrl+p move up" onPress={() => moveSelected(-1)} />
             </Box>
           ) : (
             <Box>
@@ -379,7 +356,7 @@ export const register: Register = (on, options) => {
         {!hasKeys && (
           <Box>
             <Button key="key-bindings" plain hotkey="b" label="add keybindings" onPress={() => installKeybindings($)} />
-            <Text dimColor> (ctrl+x q opens the queue from anywhere, shift+j/k move) to your keybindings.json</Text>
+            <Text dimColor> for ctrl+x q (open from anywhere) and ctrl+n/p (move)</Text>
           </Box>
         )}
         <Box>
@@ -449,7 +426,8 @@ async function openEditor($: EngineInterface): Promise<void> {
     await $.prompt.fill({ text: '' })
   }
   const items = await read($, itemsAtom)
-  const rows = items.reduce((sum, item) => sum + Math.min(PREVIEW_LINES + 1, item.text.split('\n').length), 0) + 3
+  // The items, a blank line and up to four lines of shortcuts.
+  const rows = items.reduce((sum, item) => sum + Math.min(PREVIEW_LINES + 1, item.text.split('\n').length), 0) + 5
   await update($, paneOpenAtom, () => true)
   await $.ui.open({ id: PANE, title: 'Queue', focus: true, closeOnEscape: true, rows, columns: 1000 })
 }

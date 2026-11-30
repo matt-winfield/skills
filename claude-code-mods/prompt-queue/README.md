@@ -34,7 +34,7 @@ Open the queue editor with **↑ in an empty prompt**, **`ctrl+x q`** from anywh
 | `enter` | Edit the item in the prompt box. Enter there saves it back to its place.  |
 | `t`     | Turn the item on or off                                                   |
 | `x`     | Delete the item                                                           |
-| `shift+k` `shift+j` | Move the item up or down (`p` `n` until the keybindings below are added) |
+| `ctrl+p` `ctrl+n` | Move the item up or down (`p` `n` until the keybindings below are added) |
 | `b`     | Add the keybindings below (shown only while they are missing)             |
 | `m`     | Cycle the send mode                                                       |
 | `s`     | Send the next item now (`r` resumes a paused queue)                       |
@@ -42,31 +42,23 @@ Open the queue editor with **↑ in an empty prompt**, **`ctrl+x q`** from anywh
 
 While an item is being edited in the prompt box, Enter saves it back to the queue without sending it, and clearing the prompt cancels the edit.
 
-### Keybindings: `ctrl+x q`, `shift+j`, `shift+k`
+### Keybindings: `ctrl+x q`, `ctrl+n`, `ctrl+p`
 
-Everything works straight after installing, except two extras that need entries in `~/.claude/keybindings.json`: `ctrl+x q` to open the queue from anywhere (even with text in the prompt), and `shift+j`/`shift+k` to move an item. Until they are there, the editor moves items with `n`/`p` and offers **`b: add keybindings`**, which merges them into the file and leaves your other bindings alone (a key you have bound to something else is skipped and reported). Claude Code watches the file; restart if they don't work straight away.
+Everything works straight after installing, except two extras that need entries in `~/.claude/keybindings.json`: `ctrl+x q` to open the queue from anywhere (even with text in the prompt), and `ctrl+n`/`ctrl+p` to move an item. Until they are there, the editor moves items with `n`/`p` and offers **`b: add keybindings`**, which merges them into the file and leaves your other bindings alone (a key you have bound to something else is skipped and reported). Claude Code watches the file; restart if they don't work straight away.
 
-Why the file: Claude Code reads keybindings only from that file, and a mod has no keybinding of its own, while a hotkey can't tell `shift+j` from `j`. So the mod's buttons answer bindings for actions that have no default key and whose only built-in handlers run inside their own dialogs: `diff:back` opens the queue, `permission:toggleDebug` and `confirm:previousField` move an item. (An action with default keys won't do: the button answers those too.) Pressing `b` also replaces the `diff:nextFile`/`diff:previousFile` bindings that version 0.2.0 and earlier used, whose default `j`/`k` moved items. To add them by hand:
+Why the file: Claude Code reads keybindings only from that file, and a mod has no keybinding of its own. So the mod's buttons answer bindings for actions that have no default key and whose only built-in handlers run inside their own dialogs: `diff:back` opens the queue, `permission:toggleDebug` and `confirm:previousField` move an item. (An action with default keys won't do: the button answers those too.) To add them by hand:
 
 ```json
 {
   "$schema": "https://www.schemastore.org/claude-code-keybindings.json",
   "bindings": [
     { "context": "Chat", "bindings": { "ctrl+x q": "diff:back" } },
-    {
-      "context": "Pane",
-      "bindings": {
-        "j": "abovePrompt:next",
-        "k": "abovePrompt:previous",
-        "shift+j": "permission:toggleDebug",
-        "shift+k": "confirm:previousField"
-      }
-    }
+    { "context": "Pane", "bindings": { "ctrl+n": "permission:toggleDebug", "ctrl+p": "confirm:previousField" } }
   ]
 }
 ```
 
-`j` and `k` are bound too, to the pane's own next and previous (what Tab and shift+Tab do): without the keybindings the editor gives `j` and `k` hotkeys, but a hotkey is lowercased and runs before keybindings, so it would catch `shift+j` first. Typing `j` or `k` in another mod's pane text field is unaffected.
+Why `ctrl+n`/`ctrl+p` and not `shift+j`/`shift+k`: tried in a real session, a pane hands a shifted letter to the prompt as typing, so `shift+j` can never move an item. `ctrl+n`, `ctrl+p`, `ctrl+k`, `ctrl+down`, `alt+j` and `ctrl+x` chords all reach the mod; `ctrl+j` (a newline to the terminal) and `shift+down` don't. Pressing `b` also removes the `shift+j`/`shift+k` (and `j`/`k`) bindings that versions 0.1.2 to 0.2.2 added.
 
 ## Settings
 

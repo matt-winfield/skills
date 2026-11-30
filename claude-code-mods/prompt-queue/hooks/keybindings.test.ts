@@ -7,17 +7,17 @@ test('a missing or empty file gets the bindings in a new file', async () => {
   expect(merged.kind).toBe('merged')
   if (merged.kind === 'merged') {
     expect(hasQueueBindings(merged.text)).toBe(true)
-    expect(merged.added.length).toBe(5)
+    expect(merged.added.length).toBe(3)
   }
 })
 
 test('a key bound to something else is left alone and reported', async () => {
-  const text = JSON.stringify({ bindings: [{ context: 'Pane', bindings: { 'shift+j': 'pane:next' } }] })
+  const text = JSON.stringify({ bindings: [{ context: 'Pane', bindings: { 'ctrl+n': 'pane:next' } }] })
   const merged = mergeQueueBindings(text)
   expect(merged.kind).toBe('merged')
   if (merged.kind === 'merged') {
-    expect(merged.skipped.map(binding => binding.key)).toEqual(['shift+j'])
-    expect(JSON.parse(merged.text).bindings[0].bindings['shift+j']).toBe('pane:next')
+    expect(merged.skipped.map(binding => binding.key)).toEqual(['ctrl+n'])
+    expect(JSON.parse(merged.text).bindings[0].bindings['ctrl+n']).toBe('pane:next')
     expect(hasQueueBindings(merged.text)).toBe(false)
   }
 })
@@ -36,23 +36,27 @@ test('a file that already has them adds nothing', async () => {
   expect(again.kind === 'merged' && again.added.length).toBe(0)
 })
 
-test('the 0.2.0 move bindings, whose default j and k keys moved items, are replaced', async () => {
-  const text = JSON.stringify({
-    bindings: [
-      { context: 'Chat', bindings: { 'ctrl+x q': 'diff:back' } },
-      { context: 'Pane', bindings: { 'shift+j': 'diff:nextFile', 'shift+k': 'diff:previousFile' } },
-    ],
-  })
-  expect(hasQueueBindings(text)).toBe(false)
-  const merged = mergeQueueBindings(text)
-  expect(merged.kind === 'merged' && merged.skipped.length).toBe(0)
-  if (merged.kind === 'merged') {
-    expect(JSON.parse(merged.text).bindings[1].bindings).toEqual({
-      'shift+j': 'permission:toggleDebug',
-      'shift+k': 'confirm:previousField',
-      j: 'abovePrompt:next',
-      k: 'abovePrompt:previous',
+test('bindings earlier versions added are replaced, and the person\'s own kept', async () => {
+  for (const legacy of [
+    { 'shift+j': 'diff:nextFile', 'shift+k': 'diff:previousFile' },
+    { j: 'abovePrompt:next', k: 'abovePrompt:previous', 'shift+j': 'permission:toggleDebug', 'shift+k': 'confirm:previousField' },
+  ]) {
+    const text = JSON.stringify({
+      bindings: [
+        { context: 'Chat', bindings: { 'ctrl+x q': 'diff:back' } },
+        { context: 'Pane', bindings: { ...legacy, 'ctrl+x x': 'pane:close' } },
+      ],
     })
-    expect(hasQueueBindings(merged.text)).toBe(true)
+    expect(hasQueueBindings(text)).toBe(false)
+    const merged = mergeQueueBindings(text)
+    expect(merged.kind === 'merged' && merged.skipped.length).toBe(0)
+    if (merged.kind === 'merged') {
+      expect(JSON.parse(merged.text).bindings[1].bindings).toEqual({
+        'ctrl+x x': 'pane:close',
+        'ctrl+n': 'permission:toggleDebug',
+        'ctrl+p': 'confirm:previousField',
+      })
+      expect(hasQueueBindings(merged.text)).toBe(true)
+    }
   }
 })

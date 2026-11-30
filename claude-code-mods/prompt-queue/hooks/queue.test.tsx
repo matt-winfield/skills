@@ -19,7 +19,7 @@ const BOUND_FILE = JSON.stringify({
     { context: 'Chat', bindings: { 'ctrl+x q': 'diff:back' } },
     {
       context: 'Pane',
-      bindings: { j: 'abovePrompt:next', k: 'abovePrompt:previous', 'shift+j': 'permission:toggleDebug', 'shift+k': 'confirm:previousField' },
+      bindings: { 'ctrl+n': 'permission:toggleDebug', 'ctrl+p': 'confirm:previousField' },
     },
   ],
 })
@@ -94,7 +94,6 @@ test('a disabled item is skipped and an Esc pauses the queue', async ($, on) => 
 })
 
 test('items can be reordered, and edited in the prompt box', async ($, on) => {
-  on('clock.now', () => ({ value: 0 }))
   const sent: string[] = []
   const filled: string[] = []
   on('prompt.submit', (_, e) => {
@@ -114,7 +113,7 @@ test('items can be reordered, and edited in the prompt box', async ($, on) => {
   await $.prompt.submit({ text: 'second', origin: { kind: 'composer' }, turnId: 't1', wait: false })
 
   const ui = await $.ui.mount({ ...EDITOR, surface: 'terminal' })
-  // The ring starts on the first item: shift+j moves it below the second,
+  // The ring starts on the first item: ctrl+n moves it below the second,
   // again stays put at the bottom, and the second item is now the first row.
   await ui.press({ key: 'key-move-down' })
   await ui.press({ key: 'key-move-down' })
@@ -261,8 +260,7 @@ test('after /queue-mode steer, a message typed mid-turn is passed on, not queued
   expect(sent).toEqual(['steer this'])
 })
 
-test('repeated shift+j keeps moving the same item down', async ($, on) => {
-  on('clock.now', () => ({ value: 0 }))
+test('repeated ctrl+n keeps moving the same item down', async ($, on) => {
   const sent: string[] = []
   on('prompt.submit', (_, e) => {
     sent.push(e.text)
@@ -286,30 +284,23 @@ test('repeated shift+j keeps moving the same item down', async ($, on) => {
   expect(sent).toEqual(['b'])
 })
 
-test('j selects like down, and a shift+j that also reaches the j hotkey moves once', async ($, on) => {
+test('j selects like down, and a move takes the selected item', async ($, on) => {
   const sent: string[] = []
-  let now = 0
   on('prompt.submit', (_, e) => {
     sent.push(e.text)
 
     return { text: e.text }
   })
   on('turn.complete', (_, e) => ({ text: e.answer }))
-  on('clock.now', () => ({ value: now }))
 
   for (const text of ['a', 'b', 'c']) {
     await $.prompt.submit({ text, origin: { kind: 'composer' }, turnId: 't1', wait: false })
   }
 
   const ui = await $.ui.mount({ ...EDITOR, surface: 'terminal' })
-  // j selects b; then one shift+j arrives as the j hotkey and the binding at
-  // once: b moves below c, and the selection does not run ahead.
-  await ui.press({ key: 'key-next' })
-  now = 1000
+  // j selects b, a move takes it below c, and delete removes it from there.
   await ui.press({ key: 'key-next' })
   await ui.press({ key: 'key-move-down' })
-  now = 2000
-  // Delete the selected item: it should be b, at the bottom now.
   await ui.press({ key: 'key-delete' })
   await ui.unmount()
 
@@ -347,7 +338,7 @@ test('b adds the keybindings to keybindings.json, keeping the person\'s own', as
     { context: 'Chat', bindings: { 'ctrl+e': 'chat:externalEditor', 'ctrl+x q': 'diff:back' } },
     {
       context: 'Pane',
-      bindings: { j: 'abovePrompt:next', k: 'abovePrompt:previous', 'shift+j': 'permission:toggleDebug', 'shift+k': 'confirm:previousField' },
+      bindings: { 'ctrl+n': 'permission:toggleDebug', 'ctrl+p': 'confirm:previousField' },
     },
   ])
 })
