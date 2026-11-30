@@ -34,7 +34,8 @@ Open the queue editor with **↑ in an empty prompt**, **`ctrl+x q`** from anywh
 | `enter` | Edit the item in the prompt box. Enter there saves it back to its place.  |
 | `t`     | Turn the item on or off                                                   |
 | `x`     | Delete the item                                                           |
-| `shift+k` `shift+j` | Move the item up or down (needs the keybindings below)       |
+| `shift+k` `shift+j` | Move the item up or down (`p` `n` until the keybindings below are added) |
+| `b`     | Add the keybindings below (shown only while they are missing)             |
 | `m`     | Cycle the send mode                                                       |
 | `s`     | Send the next item now (`r` resumes a paused queue)                       |
 | `esc`   | Close the editor                                                          |
@@ -43,7 +44,9 @@ While an item is being edited in the prompt box, Enter saves it back to the queu
 
 ### Keybindings: `ctrl+x q`, `shift+j`, `shift+k`
 
-Claude Code has no way for a mod to add a keybinding of its own, and a hotkey can't tell `shift+j` from `j`. So the mod's buttons answer bindings for diff dialog actions, whose only built-in handlers run inside the diff dialog: `diff:back` opens the queue, `diff:nextFile` and `diff:previousFile` move an item. Add them to `~/.claude/keybindings.json`:
+Everything works straight after installing, except two extras that need entries in `~/.claude/keybindings.json`: `ctrl+x q` to open the queue from anywhere (even with text in the prompt), and `shift+j`/`shift+k` to move an item. Until they are there, the editor moves items with `n`/`p` and offers **`b: add keybindings`**, which merges them into the file and leaves your other bindings alone (a key you have bound to something else is skipped and reported). Claude Code watches the file; restart if they don't work straight away.
+
+Why the file: Claude Code reads keybindings only from that file, and a mod has no keybinding of its own, while a hotkey can't tell `shift+j` from `j`. So the mod's buttons answer bindings for diff dialog actions, whose only built-in handlers run inside the diff dialog: `diff:back` opens the queue, `diff:nextFile` and `diff:previousFile` move an item. To add them by hand:
 
 ```json
 {
@@ -97,6 +100,7 @@ The hooks module is [`hooks/register.tsx`](hooks/register.tsx).
 - A `turn.complete` hook on the main loop sends the first enabled item with `$.prompt.submit({ asUser: true })`, which runs once the session is idle.
 - The list is a `ui.render` hook on `AbovePrompt`. The editor is a focused `Pane` with one `Button` per item, so the arrow keys walk the items; a `ui.focus` hook keeps the ring off the shortcut row.
 - Up in an empty prompt is caught by `prompt.edit`, with a `prompt.change` fallback for a history recall. `ctrl+x q` presses a band `Button` whose `action` is `diff:back`.
+- [`hooks/keybindings.ts`](hooks/keybindings.ts) checks keybindings.json for the bindings (read with `$.fs`, at `$CLAUDE_CONFIG_DIR` or `~/.claude`) and merges them in when you press `b`.
 - The mode label is a `ui.render` hook on `SessionMode`.
 
 ## Development

@@ -14,6 +14,13 @@ const BAND = {
   },
 }
 
+const BOUND_FILE = JSON.stringify({
+  bindings: [
+    { context: 'Chat', bindings: { 'ctrl+x q': 'diff:back' } },
+    { context: 'Pane', bindings: { 'shift+j': 'diff:nextFile', 'shift+k': 'diff:previousFile' } },
+  ],
+})
+
 const EDITOR = {
   plugin: 'prompt-queue',
   component: 'Pane' as const,
@@ -204,7 +211,14 @@ test('ctrl+x q opens the editor over a draft and puts the draft back on close', 
     return { value: { isPlaced: true } }
   })
   on('ui.close', () => ({ value: undefined }))
+  on('command.register', (_, e) => ({ value: { command: e.name } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('env.get', (_, e) => ({ value: e.name === 'HOME' ? '/home/me' : undefined }))
+  on('fs.exists', () => ({ value: true }))
+  on('fs.read', () => ({ value: BOUND_FILE }))
 
+  // The person has the queue's keybindings, so the band offers ctrl+x q.
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.prompt.submit({ text: 'queued', origin: { kind: 'composer' }, turnId: 't1', wait: false })
 
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
@@ -300,4 +314,34 @@ test('j selects like down, and a shift+j that also reaches the j hotkey moves on
   expect(sent).toEqual(['a'])
   await $.turn.complete({ answer: 'ok', durationMs: 1, isAborted: false, turnId: 't2', reason: 'answer' })
   expect(sent).toEqual(['a', 'c'])
+})
+
+test('b adds the keybindings to keybindings.json, keeping the person\'s own', async ($, on) => {
+  const written: { path: string; text: string }[] = []
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  on('env.get', (_, e) => ({ value: e.name === 'HOME' ? '/home/me' : undefined }))
+  on('fs.exists', () => ({ value: true }))
+  on('fs.read', () => ({
+    value: written.at(-1)?.text ?? JSON.stringify({ bindings: [{ context: 'Chat', bindings: { 'ctrl+e': 'chat:externalEditor' } }] }),
+  }))
+  on('fs.write', (_, e) => {
+    written.push({ path: e.path, text: e.text })
+
+    return { value: undefined }
+  })
+  on('ui.toast', () => ({ value: undefined }))
+
+  await $.prompt.submit({ text: 'queued', origin: { kind: 'composer' }, turnId: 't1', wait: false })
+
+  const ui = await $.ui.mount({ ...EDITOR, surface: 'terminal' })
+  await ui.press({ key: 'key-bindings' })
+  await ui.unmount()
+
+  expect(written.length).toBe(1)
+  expect(written[0]?.path).toBe('/home/me/.claude/keybindings.json')
+  const file = JSON.parse(written[0]?.text ?? '{}')
+  expect(file.bindings).toEqual([
+    { context: 'Chat', bindings: { 'ctrl+e': 'chat:externalEditor', 'ctrl+x q': 'diff:back' } },
+    { context: 'Pane', bindings: { 'shift+j': 'diff:nextFile', 'shift+k': 'diff:previousFile' } },
+  ])
 })

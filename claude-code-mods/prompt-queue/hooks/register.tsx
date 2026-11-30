@@ -2,19 +2,14 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, PromptOrigin, Register } from 'claude-code'
 
 import type { QueueItem, SendMode } from '../types'
+import { hasQueueBindings, mergeQueueBindings, MOVE_DOWN_ACTION, MOVE_UP_ACTION, OPEN_ACTION } from './keybindings'
 
 const MODES: readonly SendMode[] = ['queue', 'steer', 'interrupt']
 const PANE = 'prompt-queue'
-// `ctrl+x q`, bound in keybindings.json to `diff:back`: that action's only
-// built-in handler runs inside the diff dialog, so at the prompt the band's
-// Button answers it.
-const OPEN_ACTION = 'diff:back'
+// `ctrl+x q` opens the queue and shift+j/k move an item, once the person has
+// added keybindings.ts's bindings (`b` in the editor offers to). Without them,
+// n and p move an item: a hotkey can't tell shift apart (it is lowercased).
 const OPEN_CHORD = 'ctrl+x q'
-// shift+j and shift+k move an item, bound in keybindings.json's Pane context
-// to the diff dialog's file actions, which nothing handles at a pane. A
-// hotkey can't tell shift apart (it is lowercased), so j and k select.
-const MOVE_DOWN_ACTION = 'diff:nextFile'
-const MOVE_UP_ACTION = 'diff:previousFile'
 // One shift+j may reach both the j hotkey and the move binding; whichever
 // arrives second within this window is folded into the move.
 const SAME_KEY_MS = 150
@@ -47,6 +42,7 @@ export const register: Register = (on, options) => {
   let taken: string | null = null
 
   on('session.start', async ($, e, next) => {
+    await refreshKeybindings($)
     await $.command.register({
       name: 'queue',
       description: 'Open the prompt queue editor (or press Up in an empty prompt)',
@@ -238,21 +234,24 @@ export const register: Register = (on, options) => {
     const editingId = await read($, editingAtom)
     const editingIndex = items.findIndex(item => item.id === editingId)
     const width = Math.max(20, e.props.bodyColumns - 8)
+    const hasKeys = await read($, keysAtom)
 
     return (
       <Box flexDirection="column">
         {editingIndex >= 0 ? (
           <Box>
-            <Text color="warning">Editing queue item {editingIndex + 1} · enter save · clear the prompt to cancel · </Text>
-            <Button key="open" plain dimColor action={OPEN_ACTION} label={`${OPEN_CHORD} back to queue`} onPress={() => openEditor($)} />
+            <Text color="warning">
+              Editing queue item {editingIndex + 1} · enter save · clear the prompt to cancel{hasKeys ? ' · ' : ''}
+            </Text>
+            {hasKeys && <Button key="open" plain dimColor action={OPEN_ACTION} label={`${OPEN_CHORD} back to queue`} onPress={() => openEditor($)} />}
           </Box>
         ) : (
           <Box>
             <Text dimColor>
               Queue · {items.filter(item => item.isEnabled).length}
-              {isPaused ? ' · paused' : ''} · ↑ in an empty prompt or{' '}
+              {isPaused ? ' · paused' : ''} · ↑ in an empty prompt or {hasKeys ? '' : '/queue to open'}
             </Text>
-            <Button key="open" plain dimColor action={OPEN_ACTION} label={`${OPEN_CHORD} to open`} onPress={() => openEditor($)} />
+            {hasKeys && <Button key="open" plain dimColor action={OPEN_ACTION} label={`${OPEN_CHORD} to open`} onPress={() => openEditor($)} />}
             <Text dimColor> · ctrl+x enter to {once} once</Text>
           </Box>
         )}
@@ -272,6 +271,7 @@ export const register: Register = (on, options) => {
     const isPaused = await read($, pausedAtom)
     const mode = await currentMode($, defaultMode)
     const width = Math.max(20, e.props.bodyColumns - 8)
+    const hasKeys = await read($, keysAtom)
     const selected = (): QueueItem | undefined => items[Math.min(focusedIndex, items.length - 1)]
     const select = async (index: number): Promise<void> => {
       focusedIndex = index
@@ -355,10 +355,26 @@ export const register: Register = (on, options) => {
           <Text dimColor> · </Text>
           <Button key="key-delete" plain dimColor hotkey="x" label="delete" onPress={deleteSelected} />
           <Text dimColor> · </Text>
-          <Button key="key-move-down" plain dimColor action={MOVE_DOWN_ACTION} label="shift+j move down" onPress={() => moveSelected(1)} />
-          <Text dimColor> · </Text>
-          <Button key="key-move-up" plain dimColor action={MOVE_UP_ACTION} label="shift+k move up" onPress={() => moveSelected(-1)} />
+          {hasKeys ? (
+            <Box>
+              <Button key="key-move-down" plain dimColor action={MOVE_DOWN_ACTION} label="shift+j move down" onPress={() => moveSelected(1)} />
+              <Text dimColor> · </Text>
+              <Button key="key-move-up" plain dimColor action={MOVE_UP_ACTION} label="shift+k move up" onPress={() => moveSelected(-1)} />
+            </Box>
+          ) : (
+            <Box>
+              <Button key="key-move-down" plain dimColor hotkey="n" label="move down" onPress={() => moveSelected(1)} />
+              <Text dimColor> · </Text>
+              <Button key="key-move-up" plain dimColor hotkey="p" label="move up" onPress={() => moveSelected(-1)} />
+            </Box>
+          )}
         </Box>
+        {!hasKeys && (
+          <Box>
+            <Button key="key-bindings" plain hotkey="b" label="add keybindings" onPress={() => installKeybindings($)} />
+            <Text dimColor> (ctrl+x q opens the queue from anywhere, shift+j/k move) to your keybindings.json</Text>
+          </Box>
+        )}
         <Box>
           <Button key="key-mode" plain dimColor hotkey="m" label={`mode: ${mode}`} onPress={() => update($, modeAtom, () => nextMode(mode))} />
           {isPaused && (
@@ -414,10 +430,12 @@ const paneOpenAtom = atom({ plugin: 'prompt-queue', key: 'isPaneOpen' } as const
 const interruptAtom = atom({ plugin: 'prompt-queue', key: 'interruptText' } as const, null)
 const nextIdAtom = atom({ plugin: 'prompt-queue', key: 'nextId' } as const, 1)
 const stashedAtom = atom({ plugin: 'prompt-queue', key: 'stashedDraft' } as const, null)
+const keysAtom = atom({ plugin: 'prompt-queue', key: 'hasKeybindings' } as const, false)
 
 // The editor takes the keyboard only over an empty prompt, so a draft is set
 // aside while it is open and put back when it closes.
 async function openEditor($: EngineInterface): Promise<void> {
+  await refreshKeybindings($)
   const box = await $.prompt.read()
   if (box.text !== '') {
     await update($, stashedAtom, () => box.text)
@@ -427,6 +445,45 @@ async function openEditor($: EngineInterface): Promise<void> {
   const rows = items.reduce((sum, item) => sum + Math.min(PREVIEW_LINES + 1, item.text.split('\n').length), 0) + 3
   await update($, paneOpenAtom, () => true)
   await $.ui.open({ id: PANE, title: 'Queue', focus: true, closeOnEscape: true, rows, columns: 1000 })
+}
+
+// Merges the queue's bindings into the person's keybindings.json, keeping
+// theirs; Claude Code watches the file and picks them up.
+async function installKeybindings($: EngineInterface): Promise<void> {
+  const path = await keybindingsPath($)
+  const text = (await $.fs.exists(path)) ? await $.fs.read(path) : undefined
+  const merged = mergeQueueBindings(text)
+  if (merged.kind === 'unreadable') {
+    $.ui.toast(`Couldn't add keybindings: ${path} ${merged.reason}. The README lists them to add by hand.`)
+
+    return
+  }
+  if (merged.added.length > 0) {
+    await $.fs.write(path, merged.text)
+  }
+  await refreshKeybindings($)
+  const taken = merged.skipped.map(binding => binding.key)
+  $.ui.toast(
+    taken.length === 0
+      ? `Added the queue's keybindings to ${path}. Restart Claude Code if they don't work yet.`
+      : `Added what was free to ${path}. Already bound to something else, so left alone: ${taken.join(', ')}.`,
+  )
+}
+
+async function refreshKeybindings($: EngineInterface): Promise<void> {
+  try {
+    const path = await keybindingsPath($)
+    const text = (await $.fs.exists(path)) ? await $.fs.read(path) : undefined
+    await update($, keysAtom, () => hasQueueBindings(text))
+  } catch {
+    // Unreadable: keep the last answer; the letter keys work either way.
+  }
+}
+
+async function keybindingsPath($: EngineInterface): Promise<string> {
+  const configDir = (await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${(await $.env.get('HOME')) ?? '~'}/.claude`
+
+  return `${configDir}/keybindings.json`
 }
 
 // Loads an item into the full-width prompt box; Enter there saves it back.

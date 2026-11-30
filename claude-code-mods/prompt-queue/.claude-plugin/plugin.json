@@ -1,6 +1,6 @@
 {
   "name": "prompt-queue",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Queue messages you send while Claude works and send them one at a time when each turn finishes, Cursor-style. An editable, reorderable queue above the prompt, with disabled todo items, and a queue, steer or interrupt send mode.",
   "author": {
     "name": "Matthew Winfield",
